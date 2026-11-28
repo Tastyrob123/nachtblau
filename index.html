@@ -55,14 +55,20 @@ const frisch=async(key,g,app,daten)=>{let j;try{j=await frag({action:'app_stand'
     if(j.stand.app&&j.stand.app.v!==app.v){app=await holen(g,'app');await merk('app',app);neu=true}
     if(j.stand.daten&&j.stand.daten.v!==daten.v){daten=await holen(g,'daten');await merk('daten',daten);neu=true}
   }catch(e){return}
-  if(neu){try{await zeig(key,app,daten)}catch(e){}}};
+  if(neu){try{await zeig(key,app,daten)}catch(e){}}
+  wach(key,g)};
+/* Nachladen, sobald die App wieder in den Vordergrund kommt, und alle fünf Minuten, solange sie offen ist. */
+let laeuft=false;
+const wach=(key,g)=>{const tick=async()=>{if(laeuft||document.visibilityState==='hidden')return;laeuft=true;try{const a=await lies('app'),d=await lies('daten');if(a&&d)await frisch(key,g,a,d)}finally{laeuft=false}};
+  setTimeout(()=>{const h=document.documentElement;if(h.dataset.faWach)return;h.dataset.faWach='1';document.addEventListener('visibilitychange',tick);window.addEventListener('pageshow',tick);window.addEventListener('focus',tick)},0);
+  clearInterval(window.__faT);window.__faT=setInterval(tick,300000)};
 if(!window.crypto||!crypto.subtle||!window.DecompressionStream||!window.indexedDB){F.hidden=false;sag('Dieser Browser kann die Seite nicht öffnen.',1);B.disabled=true;return}
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 if(location.hash==='#abmelden'){await vergiss();history.replaceState(null,'',location.pathname)}
 const key=await lies('schluessel'),g=await lies('zugang');
 if(key&&g){const app=await lies('app'),daten=await lies('daten');
   if(app&&daten){try{await zeig(key,app,daten);frisch(key,g,app,daten);return}catch(e){}}
-  else{try{const a=await holen(g,'app'),d=await holen(g,'daten');await merk('app',a);await merk('daten',d);await zeig(key,a,d);return}catch(e){}}}
+  else{try{const a=await holen(g,'app'),d=await holen(g,'daten');await merk('app',a);await merk('daten',d);await zeig(key,a,d);wach(key,g);return}catch(e){}}}
 F.hidden=false;$('p').focus();
 if(navigator.standalone===false)$('h').textContent='Damit das Gerät sich den Zugang merkt: erst über «Teilen» zum Home-Bildschirm hinzufügen, dann von dort öffnen.';
 F.addEventListener('submit',async e=>{e.preventDefault();const pw=$('p').value;if(!pw)return;B.disabled=true;sag('Wird geöffnet …');
@@ -74,7 +80,7 @@ F.addEventListener('submit',async e=>{e.preventDefault();const pw=$('p').value;i
     if(!st.ok)throw new Error(st.error==='zugang'?'passwort':'leer');
     const a=await holen(zg,'app'),d=await holen(zg,'daten');
     await merk('schluessel',k);await merk('zugang',zg);await merk('app',a);await merk('daten',d);
-    await zeig(k,a,d);
+    await zeig(k,a,d);wach(k,zg);
   }catch(err){B.disabled=false;sag(err.message==='netz'?'Keine Verbindung. Beim ersten Öffnen braucht die Seite Netz.':err.message==='passwort'?'Passwort stimmt nicht.':err.message==='leer'?'Es ist noch nichts abgelegt.':'Das hat nicht geklappt.',1)}});
 })();
 </script></body></html>
