@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0e17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Finanzen">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Anmeldung</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0b0e17;color:#f5eee6;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{display:flex;align-items:center;justify-content:center;padding:24px}
+form{width:min(100%,380px);padding:28px 24px 24px;border-radius:28px;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.035));box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+label{display:block;font-size:14px;color:rgba(245,238,230,.66);margin-bottom:10px}
+input{width:100%;height:54px;padding:0 18px;border-radius:16px;border:0;outline:0;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14);color:#f5eee6;font-size:17px}
+input:focus{box-shadow:inset 0 0 0 1.5px #ebdbce}
+button{width:100%;height:54px;margin-top:16px;border:0;border-radius:999px;background:linear-gradient(180deg,#f7eee5,#e4d2c2);color:#111421;font-size:17px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5}
+#s,#h{margin-top:14px;font-size:14px;line-height:1.5;text-align:center;color:rgba(245,238,230,.66)}
+#s:empty,#h:empty{display:none}
+#f[hidden]{display:none}
+</style></head><body>
+<form id="f" autocomplete="off" hidden>
+  <label for="p">Passwort</label>
+  <input id="p" type="password" autocomplete="current-password">
+  <button id="b">Öffnen</button>
+  <div id="s" role="status"></div>
+  <div id="h"></div>
+</form>
+<script>
+(async()=>{
+const WEBAPP="https://script.google.com/macros/s/AKfycbxs99_kVvpL-Y2Vdy7nh039x4_dnKn2CrxC1yP9NB1RRW5BB7KdWLodEsnoaRjqZXwRDg/exec",SALZ="cBR0USO5c42izNA3S_eKNw",R=600000;
+const $=i=>document.getElementById(i),F=$('f'),S=$('s'),B=$('b');
+const sag=(t,rot)=>{S.style.color=rot?'#ff8f86':'rgba(245,238,230,.66)';S.textContent=t};
+const ub=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const db=()=>new Promise((ok,no)=>{const r=indexedDB.open('fa2',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const lies=async k=>{try{const d=await db();return await new Promise(ok=>{const q=d.transaction('k').objectStore('k').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(undefined)})}catch(e){return undefined}};
+const merk=async(k,v)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction('k','readwrite');t.objectStore('k').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)})};
+const vergiss=()=>new Promise(ok=>{const r=indexedDB.deleteDatabase('fa2');r.onsuccess=r.onerror=r.onblocked=()=>ok()});
+/* Anfrage an die Web-App: der Geräte-Schlüssel steht im Rumpf, nicht in der Adresse. */
+const frag=async body=>{const r=await fetch(WEBAPP,{method:'POST',body:JSON.stringify(body),headers:{'Content-Type':'text/plain;charset=utf-8'},cache:'no-store',redirect:'follow'});return r.json()};
+const klar=async(key,bin)=>{const k=await crypto.subtle.decrypt({name:'AES-GCM',iv:bin.slice(4,16)},key,bin.slice(16));return new Response(new Blob([k]).stream().pipeThrough(new DecompressionStream('gzip'))).text()};
+const zeig=async(key,app,daten)=>{const seite=await klar(key,app.bin),zahlen=await klar(key,daten.bin);const teile=seite.split('/*FA-DATEN*/null');if(teile.length!==2)throw new Error('Paket passt nicht');document.open();document.write(teile[0]+zahlen+teile[1]);document.close()};
+const holen=async(g,teil)=>{const j=await frag({action:'app_teil',teil,g});if(!j.ok)throw new Error(j.error||'leer');return{v:j.v,zeit:j.zeit,bin:ub(j.b64)}};
+/* Neuere Fassung nachladen; gezeigt wird sie sofort, wenn sich etwas geändert hat. */
+const frisch=async(key,g,app,daten)=>{let j;try{j=await frag({action:'app_stand',g})}catch(e){return}
+  if(!j.ok){if(j.error==='zugang'){await vergiss();location.reload()}return}
+  let neu=false;try{
+    if(j.stand.app&&j.stand.app.v!==app.v){app=await holen(g,'app');await merk('app',app);neu=true}
+    if(j.stand.daten&&j.stand.daten.v!==daten.v){daten=await holen(g,'daten');await merk('daten',daten);neu=true}
+  }catch(e){return}
+  if(neu){try{await zeig(key,app,daten)}catch(e){}}};
+if(!window.crypto||!crypto.subtle||!window.DecompressionStream||!window.indexedDB){F.hidden=false;sag('Dieser Browser kann die Seite nicht öffnen.',1);B.disabled=true;return}
+if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+if(location.hash==='#abmelden'){await vergiss();history.replaceState(null,'',location.pathname)}
+const key=await lies('schluessel'),g=await lies('zugang');
+if(key&&g){const app=await lies('app'),daten=await lies('daten');
+  if(app&&daten){try{await zeig(key,app,daten);frisch(key,g,app,daten);return}catch(e){}}
+  else{try{const a=await holen(g,'app'),d=await holen(g,'daten');await merk('app',a);await merk('daten',d);await zeig(key,a,d);return}catch(e){}}}
+F.hidden=false;$('p').focus();
+if(navigator.standalone===false)$('h').textContent='Damit das Gerät sich den Zugang merkt: erst über «Teilen» zum Home-Bildschirm hinzufügen, dann von dort öffnen.';
+F.addEventListener('submit',async e=>{e.preventDefault();const pw=$('p').value;if(!pw)return;B.disabled=true;sag('Wird geöffnet …');
+  try{
+    const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw.normalize('NFC')),'PBKDF2',false,['deriveBits']);
+    const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:ub(SALZ),iterations:R,hash:'SHA-256'},m,512));
+    const k=await crypto.subtle.importKey('raw',bits.slice(0,32),'AES-GCM',false,['decrypt']),zg=hex(bits.slice(32));
+    let st;try{st=await frag({action:'app_stand',g:zg})}catch(err){throw new Error('netz')}
+    if(!st.ok)throw new Error(st.error==='zugang'?'passwort':'leer');
+    const a=await holen(zg,'app'),d=await holen(zg,'daten');
+    await merk('schluessel',k);await merk('zugang',zg);await merk('app',a);await merk('daten',d);
+    await zeig(k,a,d);
+  }catch(err){B.disabled=false;sag(err.message==='netz'?'Keine Verbindung. Beim ersten Öffnen braucht die Seite Netz.':err.message==='passwort'?'Passwort stimmt nicht.':err.message==='leer'?'Es ist noch nichts abgelegt.':'Das hat nicht geklappt.',1)}});
+})();
+</script></body></html>
